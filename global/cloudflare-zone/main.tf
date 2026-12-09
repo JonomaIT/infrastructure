@@ -70,3 +70,46 @@ resource "cloudflare_dns_record" "no_mail" {
   ttl      = 3600
   comment  = "owner: platform, domain sends and receives no email (managed by Terraform)"
 }
+
+# www.<zone> → https://<zone>, 301, path and query kept. Visitors who type "www" land on the site
+# instead of a DNS error. Cloudflare answers it at the edge: the record only has to exist and be
+# proxied, so it points to 100:: (discard, never reached). The edge certificate (Universal SSL)
+# already covers www. Only one ruleset per zone and phase: redirects of a zone live here.
+resource "cloudflare_dns_record" "www" {
+  for_each = toset(var.www_redirect_zones)
+
+  zone_id = data.cloudflare_zone.main[each.value].id
+  name    = "www.${each.value}"
+  type    = "AAAA"
+  content = "100::"
+  proxied = true
+  ttl     = 1 # automatic; mandatory when proxied
+  comment = "owner: platform, www redirects to the apex (managed by Terraform)"
+}
+
+resource "cloudflare_ruleset" "redirects" {
+  for_each = toset(var.www_redirect_zones)
+
+  zone_id     = data.cloudflare_zone.main[each.value].id
+  name        = "redirects"
+  description = "Zone redirects (managed by Terraform)"
+  kind        = "zone"
+  phase       = "http_request_dynamic_redirect"
+
+  rules = [{
+    ref         = "www_to_apex"
+    description = "www.${each.value} → https://${each.value}"
+    expression  = "(http.host eq \"www.${each.value}\")"
+    action      = "redirect"
+    enabled     = true
+    action_parameters = {
+      from_value = {
+        status_code           = 301
+        preserve_query_string = true
+        target_url = {
+          expression = "concat(\"https://${each.value}\", http.request.uri.path)"
+        }
+      }
+    }
+  }]
+}

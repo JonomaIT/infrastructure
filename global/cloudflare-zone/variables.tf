@@ -30,3 +30,14 @@ variable "no_mail_zones" {
     error_message = "Every no_mail_zones entry must also be in zones."
   }
 }
+
+variable "www_redirect_zones" {
+  type        = list(string)
+  default     = []
+  description = "Zones whose www.<zone> redirects (301) to https://<zone>. Leave a zone out if an app serves www itself."
+
+  validation {
+    condition     = alltrue([for z in var.www_redirect_zones : contains(var.zones, z)])
+    error_message = "Every www_redirect_zones entry must also be in zones."
+  }
+}

@@ -3,7 +3,8 @@
 
 mock_provider "cloudflare" {
   mock_data "cloudflare_zone" {
-    defaults = { id = "zone123", account = { id = "account123" } }
+    # 32 hex characters: cloudflare_ruleset validates the zone id's format.
+    defaults = { id = "0123456789abcdef0123456789abcdef", account = { id = "account123" } }
   }
   mock_data "cloudflare_ip_ranges" {
     defaults = { ipv4_cidrs = ["173.245.48.0/20", "103.21.244.0/22"] }
@@ -34,6 +35,33 @@ run "plan" {
     ])) && length(cloudflare_dns_record.no_mail) == 3 * length(var.no_mail_zones)
     error_message = "A zone without email gets exactly a null MX, SPF -all and DMARC reject."
   }
+}
+
+run "www_redirects_to_the_apex" {
+  command = plan
+
+  assert {
+    condition = alltrue(flatten([
+      for z in var.www_redirect_zones : [
+        cloudflare_dns_record.www[z].name == "www.${z}" && cloudflare_dns_record.www[z].proxied,
+        cloudflare_ruleset.redirects[z].phase == "http_request_dynamic_redirect",
+        cloudflare_ruleset.redirects[z].rules[0].expression == "(http.host eq \"www.${z}\")",
+        cloudflare_ruleset.redirects[z].rules[0].action_parameters.from_value.status_code == 301,
+        cloudflare_ruleset.redirects[z].rules[0].action_parameters.from_value.target_url.expression == "concat(\"https://${z}\", http.request.uri.path)",
+      ]
+    ]))
+    error_message = "www.<zone> is a proxied record that the edge redirects (301) to https://<zone>, keeping the path."
+  }
+}
+
+run "www_zone_outside_zones_is_refused" {
+  command = plan
+
+  variables {
+    www_redirect_zones = ["other.com.br"]
+  }
+
+  expect_failures = [var.www_redirect_zones]
 }
 
 run "no_mail_zone_outside_zones_is_refused" {

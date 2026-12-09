@@ -42,3 +42,31 @@ resource "cloudflare_zone_setting" "browser_cache_ttl" {
   setting_id = "browser_cache_ttl"
   value      = 0
 }
+
+# Zones that never send or receive email: say so in DNS, so nobody can spoof them (phishing
+# "from" the domain) and mail servers drop such messages instead of delivering them.
+#   null MX (RFC 7505)  → the domain receives no mail
+#   SPF -all            → no server may send as the domain
+#   DMARC p=reject      → receivers reject what fails the two above, subdomains too
+locals {
+  no_mail_records = merge([
+    for z in var.no_mail_zones : {
+      "${z}/mx"    = { zone = z, name = z, type = "MX", content = ".", priority = 0 }
+      "${z}/spf"   = { zone = z, name = z, type = "TXT", content = "\"v=spf1 -all\"", priority = null }
+      "${z}/dmarc" = { zone = z, name = "_dmarc.${z}", type = "TXT", content = "\"v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s\"", priority = null }
+    }
+  ]...)
+}
+
+resource "cloudflare_dns_record" "no_mail" {
+  for_each = local.no_mail_records
+
+  zone_id  = data.cloudflare_zone.main[each.value.zone].id
+  name     = each.value.name
+  type     = each.value.type
+  content  = each.value.content
+  priority = each.value.priority
+  proxied  = false
+  ttl      = 3600
+  comment  = "owner: platform, domain sends and receives no email (managed by Terraform)"
+}

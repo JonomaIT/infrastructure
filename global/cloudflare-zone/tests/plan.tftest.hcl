@@ -23,4 +23,25 @@ run "plan" {
     ]))
     error_message = "Every zone must use Full (strict), always redirect to HTTPS and respect the origin's cache headers."
   }
+
+  assert {
+    condition = alltrue(flatten([
+      for z in var.no_mail_zones : [
+        cloudflare_dns_record.no_mail["${z}/mx"].content == "." && cloudflare_dns_record.no_mail["${z}/mx"].priority == 0,
+        cloudflare_dns_record.no_mail["${z}/spf"].content == "\"v=spf1 -all\"",
+        startswith(cloudflare_dns_record.no_mail["${z}/dmarc"].content, "\"v=DMARC1; p=reject;"),
+      ]
+    ])) && length(cloudflare_dns_record.no_mail) == 3 * length(var.no_mail_zones)
+    error_message = "A zone without email gets exactly a null MX, SPF -all and DMARC reject."
+  }
+}
+
+run "no_mail_zone_outside_zones_is_refused" {
+  command = plan
+
+  variables {
+    no_mail_zones = ["other.com.br"]
+  }
+
+  expect_failures = [var.no_mail_zones]
 }

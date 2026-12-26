@@ -9,7 +9,8 @@ no_mail_zones = [
   "draleticiapenin.com.br",
 ]
 
-# www.draleticiapenin.com.br did not resolve; approved by Joshuel (2026-12-09).
+# www of these zones did not resolve. draleticiapenin.com.br approved by Joshuel (2026-12-09).
 www_redirect_zones = [
+  "joshuel.com.br",
   "draleticiapenin.com.br",
 ]

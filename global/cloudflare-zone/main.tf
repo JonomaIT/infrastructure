@@ -87,6 +87,14 @@ resource "cloudflare_dns_record" "www" {
   comment = "owner: platform, www redirects to the apex (managed by Terraform)"
 }
 
+# joshuel.com.br already had an empty redirect ruleset, created outside Terraform, and
+# Cloudflare takes only one per phase: adopt it instead of creating another. Once applied, this
+# block has no effect and can go.
+import {
+  to = cloudflare_ruleset.redirects["joshuel.com.br"]
+  id = "zones/${data.cloudflare_zone.main["joshuel.com.br"].id}/b58a5b6d6d5141c5af4b523076b47143"
+}
+
 resource "cloudflare_ruleset" "redirects" {
   for_each = toset(var.www_redirect_zones)
 

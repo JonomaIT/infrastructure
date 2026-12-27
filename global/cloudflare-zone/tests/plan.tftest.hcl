@@ -11,6 +11,11 @@ mock_provider "cloudflare" {
   }
 }
 
+# main.tf imports this ruleset, and a mock provider cannot import: the test stands in for it.
+override_resource {
+  target = cloudflare_ruleset.redirects["joshuel.com.br"]
+}
+
 run "plan" {
   command = plan
 

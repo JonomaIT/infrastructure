@@ -68,6 +68,25 @@ run "adopted_ruleset_keeps_its_name" {
   }
 }
 
+# The rollback of the redirect: take the zone off the list.
+run "adopted_ruleset_stays_without_the_redirect" {
+  command = plan
+
+  variables {
+    www_redirect_zones = ["draleticiapenin.com.br"]
+  }
+
+  assert {
+    condition = (
+      length(cloudflare_ruleset.redirects["joshuel.com.br"].rules) == 0 &&
+      cloudflare_ruleset.redirects["joshuel.com.br"].name == "default" &&
+      !contains(keys(cloudflare_dns_record.www), "joshuel.com.br") &&
+      length(cloudflare_ruleset.redirects["draleticiapenin.com.br"].rules) == 1
+    )
+    error_message = "Off the list, the zone loses the www record and the rule, never the ruleset it already had."
+  }
+}
+
 run "www_zone_outside_zones_is_refused" {
   command = plan
 

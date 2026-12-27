@@ -95,11 +95,16 @@ import {
   id = "zones/${data.cloudflare_zone.main["joshuel.com.br"].id}/b58a5b6d6d5141c5af4b523076b47143"
 }
 
+# An adopted ruleset keeps its name: changing it would destroy and recreate the ruleset.
+locals {
+  adopted_ruleset_names = { "joshuel.com.br" = "default" }
+}
+
 resource "cloudflare_ruleset" "redirects" {
   for_each = toset(var.www_redirect_zones)
 
   zone_id     = data.cloudflare_zone.main[each.value].id
-  name        = "redirects"
+  name        = lookup(local.adopted_ruleset_names, each.value, "redirects")
   description = "Zone redirects (managed by Terraform)"
   kind        = "zone"
   phase       = "http_request_dynamic_redirect"

@@ -59,6 +59,15 @@ run "www_redirects_to_the_apex" {
   }
 }
 
+run "adopted_ruleset_keeps_its_name" {
+  command = plan
+
+  assert {
+    condition     = cloudflare_ruleset.redirects["joshuel.com.br"].name == "default" && cloudflare_ruleset.redirects["draleticiapenin.com.br"].name == "redirects"
+    error_message = "Renaming a ruleset destroys and recreates it."
+  }
+}
+
 run "www_zone_outside_zones_is_refused" {
   command = plan
 

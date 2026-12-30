@@ -11,6 +11,11 @@ mock_provider "cloudflare" {
   }
 }
 
+# main.tf imports this ruleset, and a mock provider cannot import: the test stands in for it.
+override_resource {
+  target = cloudflare_ruleset.redirects["joshuel.com.br"]
+}
+
 run "plan" {
   command = plan
 
@@ -51,6 +56,34 @@ run "www_redirects_to_the_apex" {
       ]
     ]))
     error_message = "www.<zone> is a proxied record that the edge redirects (301) to https://<zone>, keeping the path."
+  }
+}
+
+run "adopted_ruleset_keeps_its_name" {
+  command = plan
+
+  assert {
+    condition     = cloudflare_ruleset.redirects["joshuel.com.br"].name == "default" && cloudflare_ruleset.redirects["draleticiapenin.com.br"].name == "redirects"
+    error_message = "Renaming a ruleset destroys and recreates it."
+  }
+}
+
+# The rollback of the redirect: take the zone off the list.
+run "adopted_ruleset_stays_without_the_redirect" {
+  command = plan
+
+  variables {
+    www_redirect_zones = ["draleticiapenin.com.br"]
+  }
+
+  assert {
+    condition = (
+      length(cloudflare_ruleset.redirects["joshuel.com.br"].rules) == 0 &&
+      cloudflare_ruleset.redirects["joshuel.com.br"].name == "default" &&
+      !contains(keys(cloudflare_dns_record.www), "joshuel.com.br") &&
+      length(cloudflare_ruleset.redirects["draleticiapenin.com.br"].rules) == 1
+    )
+    error_message = "Off the list, the zone loses the www record and the rule, never the ruleset it already had."
   }
 }
 

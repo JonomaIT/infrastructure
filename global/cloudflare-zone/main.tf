@@ -87,19 +87,33 @@ resource "cloudflare_dns_record" "www" {
   comment = "owner: platform, www redirects to the apex (managed by Terraform)"
 }
 
+# joshuel.com.br already had an empty redirect ruleset, created outside Terraform, and
+# Cloudflare takes only one per phase: adopt it instead of creating another. Once applied, this
+# block has no effect and can go.
+import {
+  to = cloudflare_ruleset.redirects["joshuel.com.br"]
+  id = "zones/${data.cloudflare_zone.main["joshuel.com.br"].id}/b58a5b6d6d5141c5af4b523076b47143"
+}
+
+# An adopted ruleset keeps its name: changing it would destroy and recreate the ruleset. It also
+# stays when its zone leaves www_redirect_zones, only without the rule, as it was before.
+locals {
+  adopted_ruleset_names = { "joshuel.com.br" = "default" }
+}
+
 resource "cloudflare_ruleset" "redirects" {
-  for_each = toset(var.www_redirect_zones)
+  for_each = setunion(var.www_redirect_zones, keys(local.adopted_ruleset_names))
 
   zone_id     = data.cloudflare_zone.main[each.value].id
-  name        = "redirects"
+  name        = lookup(local.adopted_ruleset_names, each.value, "redirects")
   description = "Zone redirects (managed by Terraform)"
   kind        = "zone"
   phase       = "http_request_dynamic_redirect"
 
-  rules = [{
+  rules = [for z in [each.value] : {
     ref         = "www_to_apex"
-    description = "www.${each.value} → https://${each.value}"
-    expression  = "(http.host eq \"www.${each.value}\")"
+    description = "www.${z} → https://${z}"
+    expression  = "(http.host eq \"www.${z}\")"
     action      = "redirect"
     enabled     = true
     action_parameters = {
@@ -107,9 +121,9 @@ resource "cloudflare_ruleset" "redirects" {
         status_code           = 301
         preserve_query_string = true
         target_url = {
-          expression = "concat(\"https://${each.value}\", http.request.uri.path)"
+          expression = "concat(\"https://${z}\", http.request.uri.path)"
         }
       }
     }
-  }]
+  } if contains(var.www_redirect_zones, z)]
 }
